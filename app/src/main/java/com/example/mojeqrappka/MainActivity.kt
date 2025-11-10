@@ -2,8 +2,12 @@ package com.example.mojeqrappka
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
@@ -17,6 +21,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
+import java.net.URLEncoder
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -61,12 +66,32 @@ class MainActivity : AppCompatActivity() {
                 .build()
                 .also {
                     it.setAnalyzer(cameraExecutor, BarcodeAnalyzer { barcode ->
-                        // Once a barcode is scanned, return the result to the previous activity
                         Log.d(TAG, "Barcode scanned: $barcode")
-                        val resultIntent = Intent()
-                        resultIntent.putExtra("SCANNED_RESULT", barcode)
-                        setResult(Activity.RESULT_OK, resultIntent)
-                        finish()
+
+                        runOnUiThread {
+                            if (barcode.startsWith("SPD*")) {
+                                val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse("data:text/plain,$barcode"))
+
+                                // Check if any app can handle this intent
+                                if (packageManager.queryIntentActivities(viewIntent, PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty()) {
+                                    // At least one app can handle it, so show the chooser
+                                    startActivity(Intent.createChooser(viewIntent, "Otevřít platbu pomocí..."))
+                                } else {
+                                    // No app can handle it, fall back to clipboard
+                                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    val clip = ClipData.newPlainText("Platební kód", barcode)
+                                    clipboard.setPrimaryClip(clip)
+                                    Toast.makeText(this, "Žádná bankovní aplikace nenalezena. Kód byl zkopírován.", Toast.LENGTH_LONG).show()
+                                }
+                                finish()
+                            } else {
+                                // It's not a payment, so return the result to MenuActivity
+                                val resultIntent = Intent()
+                                resultIntent.putExtra("SCANNED_RESULT", barcode)
+                                setResult(Activity.RESULT_OK, resultIntent)
+                                finish()
+                            }
+                        }
                     })
                 }
 
